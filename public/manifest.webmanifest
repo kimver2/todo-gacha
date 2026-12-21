@@ -1,0 +1,18 @@
+{
+  "name": "별별뽑기 — 매일 미션 & 뽑기판",
+  "short_name": "별별뽑기",
+  "description": "매일 할 일을 완료하고 문방구 종이 뽑기판으로 별을 모아 상품과 교환해요!",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFBF2",
+  "theme_color": "#FFFBF2",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
