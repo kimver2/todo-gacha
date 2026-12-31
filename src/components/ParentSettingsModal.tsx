@@ -47,12 +47,13 @@ import {
   listSavedProfiles,
   parseFullBackup,
 } from '../lib/storage';
-import { getMonthKey, getTodayKey } from '../lib/date';
+import { formatShortDate, getMonthKey, getTodayKey } from '../lib/date';
 
 interface ParentSettingsModalProps {
   open: boolean;
   state: AppState;
   onUpdateState: (updater: (prev: AppState) => AppState) => void;
+  onRefundRedeem: (logId: string) => { ok: boolean; message: string; refundedStars?: number };
   onSwitchChild: (childId: ChildId) => void;
   onAddNewChild: () => void;
   onDeleteCurrentChild: () => void;
@@ -65,6 +66,7 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
   open,
   state,
   onUpdateState,
+  onRefundRedeem,
   onSwitchChild,
   onAddNewChild,
   onDeleteCurrentChild,
@@ -515,7 +517,7 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
               { id: 'rewards', label: '상품 관리' },
               { id: 'todos', label: '할 일' },
               { id: 'gacha', label: '뽑기판' },
-              { id: 'system', label: '공유 · 관리' },
+              { id: 'system', label: '별 · 관리' },
             ] as Array<{ id: SettingsTab; label: string }>
           ).map((item) => (
             <button
@@ -1044,9 +1046,9 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* 별 & 뽑기권 직접 지급/차감 */}
-              <div className="tactile-card rounded-3xl p-4 space-y-3">
-                <h3 className="font-display text-lg text-[#2B2620]">별 · 뽑기권 직접 조정</h3>
+              {/* 별 보너스 지급 · 차감 & 뽑기권 조정 */}
+              <div className="tactile-card rounded-3xl p-4 space-y-3 bg-[#FFFDF7] border-amber-200">
+                <h3 className="font-display text-lg text-[#2B2620]">⭐ 보너스 별 · 뽑기권 조정</h3>
 
                 <div className="flex items-center justify-between rounded-2xl bg-[#FFF8EB] border border-[#F0E1C6] px-3.5 py-2.5">
                   <div className="flex items-center gap-2 text-sm font-bold">
@@ -1081,6 +1083,24 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
                     오늘 부모 확인(승인) 상태 초기화
                   </button>
                 )}
+
+                {/* 빠른 보너스 개수 선택 */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 3, 5, 10].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setManualStars(n)}
+                      className={`py-1.5 rounded-xl text-xs font-extrabold border-2 ${
+                        manualStars === n
+                          ? 'bg-amber-100 border-amber-400 text-amber-900'
+                          : 'bg-white border-[#EFE5D3] text-[#5D5245]'
+                      }`}
+                    >
+                      ⭐ {n}개
+                    </button>
+                  ))}
+                </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -1117,7 +1137,7 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
                     className="tactile-btn rounded-xl py-2.5 bg-amber-500 text-white text-xs font-bold flex items-center justify-center gap-1"
                   >
                     <Star className="w-3.5 h-3.5 fill-white" />
-                    별 +{manualStars} 지급
+                    보너스 별 +{manualStars} 지급
                   </button>
                   <button
                     type="button"
@@ -1127,6 +1147,73 @@ export const ParentSettingsModal: React.FC<ParentSettingsModalProps> = ({
                     별 -{manualStars} 차감
                   </button>
                 </div>
+              </div>
+
+              {/* 교환한 상품 환불 관리 */}
+              <div className="tactile-card rounded-3xl p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-lg text-[#2B2620]">교환한 상품 환불하기</h3>
+                  <span className="text-[11px] font-semibold text-[#8A7D6D]">별 즉시 복구</span>
+                </div>
+                {(() => {
+                  const redeemLogs = state.logs.filter((l) => l.type === 'redeem');
+                  if (redeemLogs.length === 0) {
+                    return (
+                      <p className="text-xs text-[#8D8070] py-2">
+                        아직 교환한 상품 내역이 없어요.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                      {redeemLogs.slice(0, 15).map((log) => {
+                        const isRefunded = Boolean(log.refundedAt);
+                        const cost = Math.abs(log.starDelta);
+                        return (
+                          <div
+                            key={log.id}
+                            className={`rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 ${
+                              isRefunded
+                                ? 'bg-[#F8F4EC] border-[#EAE0CE] opacity-65'
+                                : 'bg-[#FFFDF8] border-[#EFE5D3]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-xs font-bold truncate ${
+                                  isRefunded ? 'line-through text-[#8E8272]' : 'text-[#2B2620]'
+                                }`}
+                              >
+                                {log.title.replace(/^상품 교환:\s*/, '')}
+                              </p>
+                              <p className="text-[11px] text-[#8E8272]">
+                                {formatShortDate(log.date)} · ⭐{cost}개
+                                {log.detail ? ` · ${log.detail}` : ''}
+                              </p>
+                            </div>
+                            {isRefunded ? (
+                              <span className="text-[10px] font-extrabold px-2 py-1 rounded-full bg-slate-200 text-slate-600 shrink-0">
+                                환불 완료
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = onRefundRedeem(log.id);
+                                  showToast(res.message);
+                                }}
+                                className="tactile-btn px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold flex items-center gap-1 shrink-0"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                환불
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* 아이 프로필 & 효과음 */}

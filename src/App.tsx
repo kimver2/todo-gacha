@@ -290,6 +290,106 @@ export default function App() {
               title: `상품 교환: ${reward.emoji} ${reward.title}`,
               starDelta: -reward.cost,
               detail: isExtraDraw ? '뽑기권 +1장 충전' : undefined,
+              rewardEffect: reward.effect,
+            },
+            ...prev.logs,
+          ].slice(0, 120),
+        };
+      });
+    },
+    [state],
+  );
+
+  const handleRefundRedeem = useCallback(
+    (logId: string): { ok: boolean; message: string; refundedStars?: number } => {
+      if (!state) return { ok: false, message: '데이터를 찾을 수 없어요.' };
+      const target = state.logs.find((l) => l.id === logId);
+      if (!target || target.type !== 'redeem') {
+        return { ok: false, message: '교환 내역을 찾을 수 없어요.' };
+      }
+      if (target.refundedAt) {
+        return { ok: false, message: '이미 환불된 상품이에요.' };
+      }
+
+      const isExtraDraw =
+        target.rewardEffect === 'extra_draw' ||
+        Boolean(target.detail?.includes('뽑기권 +1장'));
+      if (isExtraDraw && state.drawTickets < 1) {
+        return {
+          ok: false,
+          message: '이미 뽑기권을 사용해서 환불할 수 없어요.',
+        };
+      }
+
+      const refundStars = Math.abs(target.starDelta);
+      const now = new Date();
+      const todayKey = getTodayKey(now);
+      const cleanTitle = target.title.replace(/^상품 교환:\s*/, '');
+      playRewardSound(state.soundEnabled);
+
+      setState((prev) => {
+        if (!prev) return prev;
+        const current = prev.logs.find((l) => l.id === logId);
+        if (!current || current.type !== 'redeem' || current.refundedAt) return prev;
+        if (isExtraDraw && prev.drawTickets < 1) return prev;
+
+        const updatedLogs = prev.logs.map((l) =>
+          l.id === logId ? { ...l, refundedAt: now.toISOString() } : l,
+        );
+
+        return {
+          ...prev,
+          stars: prev.stars + refundStars,
+          drawTickets: isExtraDraw ? Math.max(0, prev.drawTickets - 1) : prev.drawTickets,
+          logs: [
+            {
+              id: createId('log'),
+              type: 'refund' as const,
+              date: todayKey,
+              timestamp: now.toISOString(),
+              title: `상품 환불: ${cleanTitle}`,
+              starDelta: refundStars,
+              detail: isExtraDraw ? '뽑기권 -1장 회수 · 별 복구' : '교환 취소 · 별 복구',
+            },
+            ...updatedLogs,
+          ].slice(0, 120),
+        };
+      });
+
+      return {
+        ok: true,
+        refundedStars: refundStars,
+        message: isExtraDraw
+          ? `「${cleanTitle}」 환불 완료! 별 ⭐${refundStars}개가 돌아왔고 뽑기권 1장을 회수했어요.`
+          : `「${cleanTitle}」 환불 완료! 별 ⭐${refundStars}개가 돌아왔어요.`,
+      };
+    },
+    [state],
+  );
+
+  const handleGiveBonusStars = useCallback(
+    (amount: number, reason: string) => {
+      if (!state) return;
+      const safeAmount = Math.max(1, Math.floor(amount));
+      const now = new Date();
+      const todayKey = getTodayKey(now);
+      const label = reason.trim() || '부모님 보너스 별 지급';
+      playRewardSound(state.soundEnabled);
+
+      setState((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          stars: prev.stars + safeAmount,
+          logs: [
+            {
+              id: createId('log'),
+              type: 'manual' as const,
+              date: todayKey,
+              timestamp: now.toISOString(),
+              title: `🌟 ${label}`,
+              starDelta: safeAmount,
+              detail: '부모님 보너스',
             },
             ...prev.logs,
           ].slice(0, 120),
@@ -539,6 +639,8 @@ export default function App() {
               parentPin={state.parentPin}
               palette={palette}
               onRedeemReward={handleRedeemReward}
+              onRefundRedeem={handleRefundRedeem}
+              onGiveBonusStars={handleGiveBonusStars}
               onGoToGacha={() => setActiveTab('gacha')}
             />
           )}
@@ -618,6 +720,7 @@ export default function App() {
         open={settingsOpen}
         state={state}
         onUpdateState={updateState}
+        onRefundRedeem={handleRefundRedeem}
         onSwitchChild={handleSwitchChild}
         onAddNewChild={() => setAddingChild(true)}
         onDeleteCurrentChild={handleDeleteCurrentChild}

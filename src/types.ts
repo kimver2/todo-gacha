@@ -51,7 +51,7 @@ export interface RewardItem {
   active: boolean;
 }
 
-export type LogType = 'approve' | 'draw' | 'redeem' | 'manual' | 'reset_board';
+export type LogType = 'approve' | 'draw' | 'redeem' | 'refund' | 'manual' | 'reset_board';
 
 export interface ActivityLog {
   id: string;
@@ -61,6 +61,8 @@ export interface ActivityLog {
   title: string;
   starDelta: number;
   detail?: string;
+  rewardEffect?: RewardEffect;
+  refundedAt?: string;
 }
 
 export interface ChildProfile {
